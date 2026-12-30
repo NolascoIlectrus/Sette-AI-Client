@@ -1,0 +1,25 @@
+{
+  "name": "a1-german-tutor-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sette web app — roadmap-builder chat, generated courses, video lessons, and live voice studio (Next.js + Pipecat)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@pipecat-ai/client-js": "^1.20.0",
+    "@pipecat-ai/client-react": "^1.13.0",
+    "@pipecat-ai/small-webrtc-transport": "^1.12.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2"
+  }
+}
