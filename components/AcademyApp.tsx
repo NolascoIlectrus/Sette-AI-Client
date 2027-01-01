@@ -103,6 +103,7 @@ export default function AcademyApp() {
   const [authPassword, setAuthPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
   const authHydratedRef = useRef(false);
   const authGenRef = useRef(0);
   const cardsRef = useRef<VocabularyCard[]>([]);
@@ -215,6 +216,28 @@ export default function AcademyApp() {
       void syncFromServer();
     }
   }, [user, syncFromServer]);
+
+  // Which sign-in providers has the backend configured (password always;
+  // Google only when GOOGLE_OAUTH_* env vars are set server-side).
+  // Also surfaces a failed Google round-trip (?auth_error=google).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("auth_error") === "google") {
+      setAuthError("Google sign-in failed — please try again or use email.");
+      setSigninOpen(true);
+      params.delete("auth_error");
+      const clean = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${clean ? `?${clean}` : ""}`,
+      );
+    }
+    apiFetch("/api/auth/providers")
+      .then((r) => r.json())
+      .then((d) => setGoogleEnabled(!!d.google))
+      .catch(() => undefined);
+  }, []);
 
   const authSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -711,6 +734,19 @@ export default function AcademyApp() {
             Create account
           </button>
         </div>
+        {googleEnabled && (
+          <>
+            <a className="social-btn" href={`${API_BASE}/api/auth/google/login`}>
+              <span className="social-g" aria-hidden="true">
+                G
+              </span>
+              Continue with Google
+            </a>
+            <div className="auth-divider" aria-hidden="true">
+              <span>or with email</span>
+            </div>
+          </>
+        )}
         <form className="auth-form" onSubmit={(e) => void authSubmit(e)}>
           {authMode === "register" && (
             <input

@@ -2331,6 +2331,8 @@ button {
   gap: 11px;
   width: 100%;
   margin-top: 18px;
+  text-decoration: none;
+  box-sizing: border-box;
   background: #fff;
   border: 1.5px solid var(--line);
   border-radius: 10px;
