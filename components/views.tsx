@@ -34,6 +34,8 @@ import {
   getTutorName,
 } from "../lib/agents";
 import DeleteAccountModal from "./DeleteAccountModal";
+import LevelPath from "./LevelPath";
+import type { LevelPathEntry } from "../lib/levels";
 import {
   IconBook,
   IconBookmark,
@@ -42,6 +44,7 @@ import {
   IconCheck,
   IconClock,
   IconLayers,
+  IconLock,
   IconMic,
   IconPlay,
   IconRoute,
@@ -66,6 +69,10 @@ export function HomeView({
   enrolled,
   profile,
   courses,
+  levelPath,
+  lockedCourseIds,
+  onLockedCourse,
+  onLockedLevel,
 }: {
   go: Go;
   category: "All" | CourseCategory;
@@ -73,6 +80,10 @@ export function HomeView({
   enrolled: string[];
   profile: StudyProfile;
   courses: Course[];
+  levelPath: LevelPathEntry[];
+  lockedCourseIds: string[];
+  onLockedCourse: (course: Course) => void;
+  onLockedLevel: (entry: LevelPathEntry) => void;
 }) {
   const featured = getCourse(
     {
@@ -109,7 +120,17 @@ export function HomeView({
         </div>
       </section>
 
-      <section>
+      <LevelPath
+        entries={levelPath}
+        onSelectLevel={() =>
+          document
+            .getElementById("courses")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+        onLockedLevel={onLockedLevel}
+      />
+
+      <section id="courses">
         <div className="section-head">
           <h2>Courses</h2>
           <div className="filter-pills">
@@ -129,8 +150,12 @@ export function HomeView({
           {filtered.map((course) => (
             <article
               key={course.id}
-              className="course-card"
-              onClick={() => go({ k: "course", id: course.id })}
+              className={`course-card${lockedCourseIds.includes(course.id) ? " locked" : ""}`}
+              onClick={() =>
+                lockedCourseIds.includes(course.id)
+                  ? onLockedCourse(course)
+                  : go({ k: "course", id: course.id })
+              }
             >
               <div className={`course-thumb art ${course.gradient}`}>
                 <span className="hero-badge small">
@@ -165,6 +190,11 @@ export function HomeView({
                     )}
                     {course.id === featured.id && (
                       <span className="target-chip">Your target</span>
+                    )}
+                    {lockedCourseIds.includes(course.id) && (
+                      <span className="locked-chip">
+                        <IconLock size={12} /> Locked
+                      </span>
                     )}
                     {enrolled.includes(course.id) && (
                       <span className="enrolled-chip">
@@ -221,12 +251,20 @@ export function CourseView({
   onToggleEnroll,
   onOpenLesson,
   go,
+  locked = false,
+  lockedLevelName,
+  lockedPrevName,
+  onLocked,
 }: {
   course: Course;
   enrolled: boolean;
   onToggleEnroll: (id: string) => void;
   onOpenLesson: (courseId: string, index: number) => void;
   go: Go;
+  locked?: boolean;
+  lockedLevelName?: string;
+  lockedPrevName?: string;
+  onLocked?: () => void;
 }) {
   return (
     <div className="view-stack">
@@ -239,6 +277,22 @@ export function CourseView({
           <p>{course.subtitle}</p>
         </div>
       </section>
+
+      {locked && (
+        <div className="panel-card level-lock-banner">
+          <span className="level-lock-icon" aria-hidden="true">
+            <IconLock size={20} />
+          </span>
+          <div>
+            <strong>{lockedLevelName ?? "This level"} is locked</strong>
+            <p>
+              Complete {lockedPrevName ?? "the previous level"} first —
+              every lesson in it must be finished before this level
+              unlocks.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="course-layout">
         <section className="panel-card">
@@ -287,21 +341,36 @@ export function CourseView({
                     </p>
                   )}
                 </div>
-                <button
-                  className="module-play"
-                  onClick={() => onOpenLesson(course.id, i)}
-                  aria-label={`Watch lesson: ${m.title}`}
-                  title="Watch lesson"
-                >
-                  <IconPlay size={14} />
-                </button>
+                {locked ? (
+                  <button
+                    className="module-play locked"
+                    onClick={() => onLocked?.()}
+                    aria-label={`Locked: ${m.title}`}
+                    title="Locked — complete the previous level first"
+                  >
+                    <IconLock size={14} />
+                  </button>
+                ) : (
+                  <button
+                    className="module-play"
+                    onClick={() => onOpenLesson(course.id, i)}
+                    aria-label={`Watch lesson: ${m.title}`}
+                    title="Watch lesson"
+                  >
+                    <IconPlay size={14} />
+                  </button>
+                )}
               </li>
             ))}
           </ol>
         </section>
 
         <aside className="rail-card panel-card">
-          {enrolled && course.live ? (
+          {locked ? (
+            <button className="btn-enroll" onClick={() => onLocked?.()}>
+              <IconLock size={17} /> Level locked
+            </button>
+          ) : enrolled && course.live ? (
             <button className="btn-enroll" onClick={() => go({ k: "studio" })}>
               <IconMic size={17} /> Start live practice
             </button>

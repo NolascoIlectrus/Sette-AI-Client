@@ -2943,6 +2943,247 @@ button {
   font-size: 14.5px;
 }
 
+/* ---- Learning path (CEFR progression) ---- */
+
+.level-path-card {
+  padding: 26px 28px 18px;
+}
+
+.level-path-card .section-head {
+  margin-bottom: 6px;
+}
+
+.level-path-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.level-row {
+  display: grid;
+  grid-template-columns: 88px 1fr auto;
+  column-gap: 18px;
+  align-items: start;
+}
+
+.level-node-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.level-node {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 3px solid #dbe4f0;
+  background: #f4f8fc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.level-row.status-current .level-node {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 5px rgba(47, 111, 214, 0.14);
+}
+
+.level-row.status-complete .level-node {
+  border-color: #57c785;
+}
+
+.level-row.status-locked .level-node {
+  cursor: not-allowed;
+}
+
+.level-plant {
+  width: 54px;
+  height: 54px;
+}
+
+.level-plant.muted {
+  filter: grayscale(0.85);
+  opacity: 0.55;
+}
+
+.level-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  border: 2px solid #fff;
+}
+
+.level-badge.done {
+  background: #3fae6a;
+}
+
+.level-badge.lock {
+  background: #93a5bb;
+}
+
+.level-connector {
+  width: 3px;
+  height: 30px;
+  background: #d7e1ee;
+  border-radius: 3px;
+  margin: 6px 0;
+}
+
+.level-info {
+  padding-top: 12px;
+  min-width: 0;
+}
+
+.level-info h3 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  color: var(--ink);
+}
+
+.level-row.status-locked .level-info h3,
+.level-row.placement .level-info h3 {
+  color: var(--faint);
+}
+
+.level-sub {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.level-progress {
+  width: 170px;
+  max-width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e4ecf5;
+  overflow: hidden;
+}
+
+.level-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue);
+  transition: width 0.4s ease;
+}
+
+.level-row.status-complete .level-progress > span {
+  background: #3fae6a;
+}
+
+.level-open {
+  margin-top: 20px;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--blue-dark);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.level-open:hover {
+  border-color: var(--blue);
+}
+
+.level-open.status-current {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #fff;
+}
+
+.level-open.status-locked {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.course-card.locked .course-thumb {
+  filter: grayscale(0.55) brightness(0.97);
+}
+
+.locked-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #eef2f7;
+  color: #5b7186;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.level-lock-banner {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  border-color: #ecd9b8;
+  background: #fdf6ec;
+  margin-bottom: 20px;
+}
+
+.level-lock-banner .level-lock-icon,
+.level-lock-modal .level-lock-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f7e3bc;
+  color: #8a6414;
+  flex: 0 0 44px;
+}
+
+.level-lock-banner p {
+  margin: 4px 0 0;
+}
+
+.level-lock-modal {
+  text-align: left;
+}
+
+.level-lock-modal .level-lock-icon {
+  margin-bottom: 14px;
+}
+
+.module-play.locked {
+  background: #eef2f7;
+  color: #5b7186;
+}
+
+@media (max-width: 640px) {
+  .level-row {
+    grid-template-columns: 68px 1fr auto;
+    column-gap: 12px;
+  }
+
+  .level-node {
+    width: 64px;
+    height: 64px;
+  }
+
+  .level-plant {
+    width: 42px;
+    height: 42px;
+  }
+
+  .level-open {
+    padding: 8px 13px;
+    font-size: 13px;
+  }
+}
+
 .danger-zone {
   border-color: #e5a68d;
   background: #fdf3f0;

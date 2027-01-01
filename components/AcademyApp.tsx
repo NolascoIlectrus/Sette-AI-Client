@@ -8,17 +8,29 @@ import {
 } from "@pipecat-ai/client-react";
 import {
   COURSES,
+  type Course,
   type CourseCategory,
   type GeneratedCourse,
   type View,
   getCourse,
 } from "../lib/courses";
 import {
+  LEVEL_NAMES,
+  computeLevelPath,
+  courseCefrLevel,
+  courseLanguage,
+  isCourseLocked,
+  levelIndex,
+  type LevelPathEntry,
+} from "../lib/levels";
+import {
   DEFAULT_STUDY_PROFILE,
   TUTOR_NAMES,
   isVocabularyMessage,
   readPracticeTodaySec,
+  type Level,
   type StudyProfile,
+  type TargetLanguage,
   type VocabularyCard,
 } from "../lib/types";
 import TutorUI from "./TutorUI";
@@ -46,6 +58,7 @@ import {
   IconGlobe,
   IconHelp,
   IconHome,
+  IconLock,
   IconMic,
   IconRoute,
   IconSearch,
@@ -574,19 +587,113 @@ export default function AcademyApp() {
     });
   }, []);
 
-  const toggleEnroll = useCallback((id: string) => {
-    setEnrolled((prev) => {
-      const next = prev.includes(id)
-        ? prev.filter((x) => x !== id)
-        : [...prev, id];
-      try {
-        window.localStorage.setItem(ENROLLED_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
-      return next;
+  // CEFR learning path per language: a level unlocks only when every
+  // previous level is fully complete (the declared starting level counts
+  // as placement for the levels below it).
+  const levelPaths = useMemo(() => {
+    const all = [...myCourses, ...COURSES];
+    const byLang = {} as Record<TargetLanguage, LevelPathEntry[]>;
+    (["de", "en", "es", "fr"] as TargetLanguage[]).forEach((lang) => {
+      byLang[lang] = computeLevelPath({
+        language: lang,
+        declaredLevel: profile.level,
+        courses: all,
+        completed,
+      });
     });
-  }, []);
+    return byLang;
+  }, [myCourses, profile.level, completed]);
+
+  const lockedCourseIds = useMemo(
+    () =>
+      [...myCourses, ...COURSES]
+        .filter((c) =>
+          isCourseLocked(c, levelPaths, profile.targetLanguage),
+        )
+        .map((c) => c.id),
+    [myCourses, levelPaths, profile.targetLanguage],
+  );
+
+  const [lockNotice, setLockNotice] = useState<{
+    levelName: string;
+    prevName: string;
+    prevDone: number;
+    prevTotal: number;
+    courseTitle?: string;
+  } | null>(null);
+
+  const openLockForCourse = useCallback(
+    (course: Course) => {
+      const lang = courseLanguage(course, profile.targetLanguage);
+      const path = levelPaths[lang];
+      const idx = levelIndex(courseCefrLevel(course));
+      const prev = path[idx - 1];
+      setLockNotice({
+        levelName: path[idx]?.name ?? LEVEL_NAMES[courseCefrLevel(course)],
+        prevName: prev?.name ?? "the previous level",
+        prevDone: prev?.done ?? 0,
+        prevTotal: prev?.moduleCount ?? 0,
+        courseTitle: course.title,
+      });
+    },
+    [levelPaths, profile.targetLanguage],
+  );
+
+  const openLockForLevel = useCallback(
+    (entry: LevelPathEntry) => {
+      const path = levelPaths[profile.targetLanguage];
+      const prev = path[levelIndex(entry.level) - 1];
+      setLockNotice({
+        levelName: entry.name,
+        prevName: prev?.name ?? "the previous level",
+        prevDone: prev?.done ?? 0,
+        prevTotal: prev?.moduleCount ?? 0,
+      });
+    },
+    [levelPaths, profile.targetLanguage],
+  );
+
+  const lockNamesForCourse = (course: Course) => {
+    const lang = courseLanguage(course, profile.targetLanguage);
+    const idx = levelIndex(courseCefrLevel(course));
+    return {
+      levelName:
+        levelPaths[lang][idx]?.name ?? LEVEL_NAMES[courseCefrLevel(course)],
+      prevName: levelPaths[lang][idx - 1]?.name ?? "the previous level",
+    };
+  };
+
+  const toggleEnroll = useCallback(
+    (id: string) => {
+      const course = [...myCourses, ...COURSES].find((c) => c.id === id);
+      if (
+        course &&
+        !enrolled.includes(id) &&
+        isCourseLocked(course, levelPaths, profile.targetLanguage)
+      ) {
+        openLockForCourse(course);
+        return;
+      }
+      setEnrolled((prev) => {
+        const next = prev.includes(id)
+          ? prev.filter((x) => x !== id)
+          : [...prev, id];
+        try {
+          window.localStorage.setItem(ENROLLED_KEY, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    },
+    [
+      enrolled,
+      levelPaths,
+      myCourses,
+      profile.targetLanguage,
+      openLockForCourse,
+    ],
+  );
 
   // Silent vocabulary cards from the server tool handler — lifted here so
   // the studio sidebar, My words, and Progress all share one list.
@@ -624,11 +731,30 @@ export default function AcademyApp() {
     }, [user]),
   );
 
-  const go = useCallback((v: View) => {
-    setView(v);
-    setSearchOpen(false);
-    setQuery("");
-  }, []);
+  const go = useCallback(
+    (v: View) => {
+      // Central lock guard: every entry point (course cards, topbar
+      // search, featured hero, lesson back-links…) goes through here,
+      // so a locked level's course/lesson can never be opened.
+      if (v.k === "course" || v.k === "lesson") {
+        const id = v.k === "course" ? v.id : v.courseId;
+        const course = [...myCourses, ...COURSES].find((c) => c.id === id);
+        if (
+          course &&
+          isCourseLocked(course, levelPaths, profile.targetLanguage)
+        ) {
+          openLockForCourse(course);
+          setSearchOpen(false);
+          setQuery("");
+          return;
+        }
+      }
+      setView(v);
+      setSearchOpen(false);
+      setQuery("");
+    },
+    [levelPaths, myCourses, profile.targetLanguage, openLockForCourse],
+  );
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -1025,6 +1151,10 @@ export default function AcademyApp() {
               enrolled={enrolled}
               profile={profile}
               courses={allCourses}
+              levelPath={levelPaths[profile.targetLanguage]}
+              lockedCourseIds={lockedCourseIds}
+              onLockedCourse={openLockForCourse}
+              onLockedLevel={openLockForLevel}
             />
           )}
           {view.k === "course" && (
@@ -1032,10 +1162,29 @@ export default function AcademyApp() {
               course={resolveCourse(view.id)}
               enrolled={enrolled.includes(view.id)}
               onToggleEnroll={toggleEnroll}
-              onOpenLesson={(courseId, index) =>
-                go({ k: "lesson", courseId, index })
-              }
+              onOpenLesson={(courseId, index) => {
+                const c = resolveCourse(courseId);
+                if (
+                  isCourseLocked(c, levelPaths, profile.targetLanguage)
+                ) {
+                  openLockForCourse(c);
+                  return;
+                }
+                go({ k: "lesson", courseId, index });
+              }}
               go={go}
+              locked={isCourseLocked(
+                resolveCourse(view.id),
+                levelPaths,
+                profile.targetLanguage,
+              )}
+              lockedLevelName={
+                lockNamesForCourse(resolveCourse(view.id)).levelName
+              }
+              lockedPrevName={
+                lockNamesForCourse(resolveCourse(view.id)).prevName
+              }
+              onLocked={() => openLockForCourse(resolveCourse(view.id))}
             />
           )}
           {view.k === "vocab" && (
@@ -1082,6 +1231,62 @@ export default function AcademyApp() {
         </div>
         )}
       </div>
+
+      {lockNotice && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setLockNotice(null)}
+        >
+          <div
+            className="modal-card level-lock-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Level locked"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setLockNotice(null)}
+              aria-label="Close"
+            >
+              <IconX size={18} />
+            </button>
+            <span className="level-lock-icon" aria-hidden="true">
+              <IconLock size={22} />
+            </span>
+            <h2>{lockNotice.levelName} is locked</h2>
+            <p>
+              Complete <strong>{lockNotice.prevName}</strong> first
+              {lockNotice.prevTotal > 0 &&
+                ` (${lockNotice.prevDone}/${lockNotice.prevTotal} lessons done)`}{" "}
+              to unlock {lockNotice.levelName}
+              {lockNotice.courseTitle ? (
+                <>
+                  {" "}
+                  — <em>{lockNotice.courseTitle}</em>
+                </>
+              ) : (
+                ""
+              )}
+              . Finish every lesson in the current level and the next one
+              opens automatically.
+            </p>
+            <div className="delete-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  setLockNotice(null);
+                  go({ k: "home" });
+                }}
+              >
+                Back to my path
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {authModal}
     </div>
