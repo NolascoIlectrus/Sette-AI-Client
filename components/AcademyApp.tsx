@@ -9,6 +9,7 @@ import {
 import {
   COURSES,
   type Course,
+  lessonId,
   type CourseCategory,
   type GeneratedCourse,
   type View,
@@ -622,6 +623,11 @@ export default function AcademyApp() {
     courseTitle?: string;
   } | null>(null);
 
+  const [lessonLockNotice, setLessonLockNotice] = useState<{
+    title: string;
+    prevTitle: string;
+  } | null>(null);
+
   const openLockForCourse = useCallback(
     (course: Course) => {
       const lang = courseLanguage(course, profile.targetLanguage);
@@ -748,12 +754,41 @@ export default function AcademyApp() {
           setQuery("");
           return;
         }
+        // Sequential lessons: a lesson opens only after every previous
+        // lesson in the same course is complete (reviews always allowed).
+        if (course && v.k === "lesson") {
+          const idx = v.index;
+          const seqLocked =
+            !completed.includes(lessonId(course.id, idx)) &&
+            course.modules
+              .slice(0, idx)
+              .some((_, j) => !completed.includes(lessonId(course.id, j)));
+          if (seqLocked) {
+            const prevIdx = course.modules.findIndex(
+              (_, j) => j < idx && !completed.includes(lessonId(course.id, j)),
+            );
+            setLessonLockNotice({
+              title: course.modules[idx]?.title ?? "Lesson",
+              prevTitle:
+                course.modules[prevIdx]?.title ?? "the previous lesson",
+            });
+            setSearchOpen(false);
+            setQuery("");
+            return;
+          }
+        }
       }
       setView(v);
       setSearchOpen(false);
       setQuery("");
     },
-    [levelPaths, myCourses, profile.targetLanguage, openLockForCourse],
+    [
+      levelPaths,
+      myCourses,
+      profile.targetLanguage,
+      openLockForCourse,
+      completed,
+    ],
   );
 
   useEffect(() => {
@@ -1161,6 +1196,7 @@ export default function AcademyApp() {
             <CourseView
               course={resolveCourse(view.id)}
               enrolled={enrolled.includes(view.id)}
+              completed={completed}
               onToggleEnroll={toggleEnroll}
               onOpenLesson={(courseId, index) => {
                 const c = resolveCourse(courseId);
@@ -1185,6 +1221,9 @@ export default function AcademyApp() {
                 lockNamesForCourse(resolveCourse(view.id)).prevName
               }
               onLocked={() => openLockForCourse(resolveCourse(view.id))}
+              onLockedLesson={(lessonTitle, prevTitle) =>
+                setLessonLockNotice({ title: lessonTitle, prevTitle })
+              }
             />
           )}
           {view.k === "vocab" && (
@@ -1282,6 +1321,48 @@ export default function AcademyApp() {
                 }}
               >
                 Back to my path
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {lessonLockNotice && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setLessonLockNotice(null)}
+        >
+          <div
+            className="modal-card level-lock-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Lesson locked"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              onClick={() => setLessonLockNotice(null)}
+              aria-label="Close"
+            >
+              <IconX size={18} />
+            </button>
+            <span className="level-lock-icon" aria-hidden="true">
+              <IconLock size={22} />
+            </span>
+            <h2>Lesson locked</h2>
+            <p>
+              Complete <strong>{lessonLockNotice.prevTitle}</strong> first
+              to unlock <strong>{lessonLockNotice.title}</strong>. Lessons
+              open in order — finish the current one and the next appears.
+            </p>
+            <div className="delete-actions">
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => setLessonLockNotice(null)}
+              >
+                Got it
               </button>
             </div>
           </div>

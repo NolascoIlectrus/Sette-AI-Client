@@ -7,6 +7,7 @@ import {
   STORIES,
   formatDuration,
   getCourse,
+  lessonId,
   type Course,
   type CourseCategory,
   type View,
@@ -43,6 +44,7 @@ import {
   IconChart,
   IconCheck,
   IconClock,
+  IconFlag,
   IconLayers,
   IconLock,
   IconMic,
@@ -122,11 +124,14 @@ export function HomeView({
 
       <LevelPath
         entries={levelPath}
-        onSelectLevel={() =>
-          document
-            .getElementById("courses")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" })
-        }
+        onSelectLevel={(entry) => {
+          const first = entry.courses[0];
+          if (first) go({ k: "course", id: first.id });
+          else
+            document
+              .getElementById("courses")
+              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
         onLockedLevel={onLockedLevel}
       />
 
@@ -248,6 +253,7 @@ export function HomeView({
 export function CourseView({
   course,
   enrolled,
+  completed = [],
   onToggleEnroll,
   onOpenLesson,
   go,
@@ -255,9 +261,11 @@ export function CourseView({
   lockedLevelName,
   lockedPrevName,
   onLocked,
+  onLockedLesson,
 }: {
   course: Course;
   enrolled: boolean;
+  completed?: string[];
   onToggleEnroll: (id: string) => void;
   onOpenLesson: (courseId: string, index: number) => void;
   go: Go;
@@ -265,7 +273,27 @@ export function CourseView({
   lockedLevelName?: string;
   lockedPrevName?: string;
   onLocked?: () => void;
+  onLockedLesson?: (lessonTitle: string, prevTitle: string) => void;
 }) {
+  // Sequential curriculum: a lesson opens only once every previous one
+  // is complete (completed lessons stay open for review).
+  const doneSet = new Set(completed);
+  const totalLessons = course.modules.length;
+  const isDone = (i: number) => doneSet.has(lessonId(course.id, i));
+  const doneCount = course.modules.filter((_, i) => isDone(i)).length;
+  const pct = totalLessons ? Math.round((doneCount / totalLessons) * 100) : 0;
+  const allDone = totalLessons > 0 && doneCount >= totalLessons;
+  const currentIdx = course.modules.findIndex((_, i) => !isDone(i));
+  const isSeqLocked = (i: number) =>
+    !locked &&
+    !isDone(i) &&
+    course.modules.slice(0, i).some((_, j) => !isDone(j));
+  const prevIncompleteTitle = (i: number) => {
+    const j = course.modules.findIndex((_, k) => k < i && !isDone(k));
+    return j >= 0
+      ? course.modules[j].title
+      : (course.modules[Math.max(0, i - 1)]?.title ?? "the previous lesson");
+  };
   return (
     <div className="view-stack">
       <section className={`hero art ${course.gradient}`}>
@@ -315,53 +343,125 @@ export function CourseView({
             ))}
           </ul>
 
-          <h3 className="panel-subtitle">Curriculum</h3>
-          <ol className="module-list">
-            {course.modules.map((m, i) => (
-              <li key={m.title} className="module-row">
-                <span className="module-index">{i + 1}</span>
-                <div>
-                  <strong>{m.title}</strong>
-                  <p>{m.desc}</p>
-                  {m.grammar && m.grammar.length > 0 && (
-                    <div className="module-grammar">
-                      {m.grammar.map((g) => (
-                        <span key={g} className="grammar-chip">
-                          {g}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {m.roleplay && (
-                    <p className="module-roleplay">
-                      <IconMic size={14} />
-                      <span>
-                        <strong>AI roleplay:</strong> {m.roleplay}
+          <div className="curriculum-head">
+            <h3 className="panel-subtitle">Curriculum</h3>
+            <span className="level-pill">
+              <IconRoute size={13} /> {course.level}
+            </span>
+          </div>
+
+          <div className="course-progress">
+            <div
+              className="course-progress-track"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Course progress"
+            >
+              <span style={{ width: `${pct}%` }} />
+            </div>
+            <span className="course-progress-pct">{pct}%</span>
+          </div>
+
+          <ol className="module-list module-path">
+            {course.modules.map((m, i) => {
+              const done = isDone(i);
+              const seqLocked = isSeqLocked(i);
+              const current = i === currentIdx;
+              return (
+                <li
+                  key={m.title}
+                  className={`module-row${current ? " current" : ""}${done ? " done" : ""}${seqLocked ? " locked" : ""}`}
+                >
+                  <span className="module-node" aria-hidden="true">
+                    {done ? (
+                      <IconCheck size={17} />
+                    ) : seqLocked || locked ? (
+                      <IconLock size={15} />
+                    ) : (
+                      <span className="module-node-num">{i + 1}</span>
+                    )}
+                  </span>
+                  <div className="module-row-body">
+                    {m.roleplay && (
+                      <span className="module-badge">
+                        <IconSparkle size={11} /> AI roleplay
                       </span>
-                    </p>
-                  )}
-                </div>
-                {locked ? (
+                    )}
+                    <strong>{m.title}</strong>
+                    <p>{m.desc}</p>
+                    {m.grammar && m.grammar.length > 0 && (
+                      <div className="module-grammar">
+                        {m.grammar.map((g) => (
+                          <span key={g} className="grammar-chip">
+                            {g}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {m.roleplay && (
+                      <p className="module-roleplay">
+                        <IconMic size={14} />
+                        <span>
+                          <strong>AI roleplay:</strong> {m.roleplay}
+                        </span>
+                      </p>
+                    )}
+                  </div>
                   <button
-                    className="module-play locked"
-                    onClick={() => onLocked?.()}
-                    aria-label={`Locked: ${m.title}`}
-                    title="Locked — complete the previous level first"
+                    className={`module-play${locked || seqLocked ? " locked" : ""}${done ? " done" : ""}`}
+                    onClick={() => {
+                      if (locked) {
+                        onLocked?.();
+                        return;
+                      }
+                      if (seqLocked) {
+                        onLockedLesson?.(m.title, prevIncompleteTitle(i));
+                        return;
+                      }
+                      onOpenLesson(course.id, i);
+                    }}
+                    aria-label={
+                      locked || seqLocked
+                        ? `Locked: ${m.title}`
+                        : `Watch lesson: ${m.title}`
+                    }
+                    title={
+                      locked || seqLocked
+                        ? "Locked — complete the previous lesson first"
+                        : done
+                          ? "Review lesson"
+                          : "Watch lesson"
+                    }
                   >
-                    <IconLock size={14} />
+                    {locked || seqLocked ? (
+                      <IconLock size={14} />
+                    ) : done ? (
+                      <IconCheck size={14} />
+                    ) : (
+                      <IconPlay size={14} />
+                    )}
                   </button>
-                ) : (
-                  <button
-                    className="module-play"
-                    onClick={() => onOpenLesson(course.id, i)}
-                    aria-label={`Watch lesson: ${m.title}`}
-                    title="Watch lesson"
-                  >
-                    <IconPlay size={14} />
-                  </button>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
+            <li className={`module-row checkpoint${allDone ? " done" : ""}`}>
+              <span className="module-node checkpoint" aria-hidden="true">
+                <IconFlag size={16} />
+              </span>
+              <div className="module-row-body">
+                <strong>Checkpoint</strong>
+                <p>
+                  {allDone
+                    ? `${course.title} complete — nicely done.`
+                    : `Finish all ${totalLessons} lessons to complete this course and unlock the next level.`}
+                </p>
+              </div>
+              <span className={`checkpoint-state${allDone ? " done" : ""}`}>
+                {allDone ? <IconCheck size={14} /> : `${pct}%`}
+              </span>
+            </li>
           </ol>
         </section>
 
