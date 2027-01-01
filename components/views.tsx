@@ -33,6 +33,7 @@ import {
   defaultAgent,
   getTutorName,
 } from "../lib/agents";
+import DeleteAccountModal from "./DeleteAccountModal";
 import {
   IconBook,
   IconBookmark,
@@ -46,7 +47,6 @@ import {
   IconRoute,
   IconSparkle,
   IconUsers,
-  IconX,
 } from "./icons";
 
 type Go = (view: View) => void;
@@ -725,9 +725,6 @@ export function StudyPlanView({
   go: Go;
 }) {
   const [showDelete, setShowDelete] = useState(false);
-  const [confirmText, setConfirmText] = useState("");
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const tutorName = getTutorName(profile);
   const targetName = TARGET_LANGUAGE_NAMES[profile.targetLanguage];
   const set = (patch: Partial<StudyProfile>) => onChange({ ...profile, ...patch });
@@ -1055,91 +1052,17 @@ export function StudyPlanView({
         <button
           type="button"
           className="btn-danger"
-          onClick={() => {
-            setDeleteError(null);
-            setConfirmText("");
-            setShowDelete(true);
-          }}
+          onClick={() => setShowDelete(true)}
         >
           Delete my account
         </button>
       </section>
 
       {showDelete && (
-        <div
-          className="modal-backdrop"
-          onClick={() => {
-            if (!deleting) setShowDelete(false);
-          }}
-        >
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Delete account"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="modal-close"
-              disabled={deleting}
-              onClick={() => setShowDelete(false)}
-              aria-label="Close"
-            >
-              <IconX size={18} />
-            </button>
-            <h2>Delete your account?</h2>
-            <p>
-              This permanently deletes your account and all your data. There
-              is no way to recover it.
-            </p>
-            <label className="plan-label" htmlFor="delete-confirm">
-              Type DELETE to confirm
-            </label>
-            <input
-              id="delete-confirm"
-              className="plan-input delete-input"
-              type="text"
-              placeholder="DELETE"
-              value={confirmText}
-              disabled={deleting}
-              onChange={(e) => setConfirmText(e.target.value)}
-            />
-            {deleteError && (
-              <p className="error-box auth-error" role="alert">
-                {deleteError}
-              </p>
-            )}
-            <div className="delete-actions">
-              <button
-                type="button"
-                className="btn-outline"
-                disabled={deleting}
-                onClick={() => setShowDelete(false)}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                disabled={deleting || confirmText.trim() !== "DELETE"}
-                onClick={async () => {
-                  setDeleting(true);
-                  setDeleteError(null);
-                  const ok = (await onDeleteAccount?.()) ?? false;
-                  if (!ok) {
-                    setDeleting(false);
-                    setDeleteError(
-                      "Could not delete your account — please try again.",
-                    );
-                  }
-                }}
-              >
-                {deleting ? "Deleting…" : "Delete permanently"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteAccountModal
+          onClose={() => setShowDelete(false)}
+          onDeleteAccount={onDeleteAccount}
+        />
       )}
     </div>
   );

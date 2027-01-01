@@ -824,6 +824,8 @@ export default function AcademyApp() {
             updateProfile(next);
             setView({ k: "roadmap" });
           }}
+          onSignOut={() => void signOut()}
+          onDeleteAccount={deleteAccount}
         />
       ) : (
     <div className="academy">

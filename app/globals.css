@@ -2774,6 +2774,31 @@ button {
   width: 100%;
 }
 
+.onboarding-account-actions {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  padding: 4px 20px 0;
+}
+
+.onboarding-account-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--faint);
+  font-size: 13.5px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.onboarding-account-btn:hover {
+  color: var(--blue-dark);
+}
+
+.onboarding-account-btn.danger {
+  color: #b03a2e;
+}
+
 .onboarding-footer {
   position: sticky;
   bottom: 0;

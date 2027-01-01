@@ -9,6 +9,7 @@ import {
   type TargetLanguage,
 } from "../lib/types";
 import { AGENTS, agentsForLanguage, defaultAgent } from "../lib/agents";
+import DeleteAccountModal from "./DeleteAccountModal";
 import {
   IconBook,
   IconBriefcase,
@@ -205,10 +206,14 @@ export default function OnboardingWizard({
   profile,
   userName,
   onComplete,
+  onSignOut,
+  onDeleteAccount,
 }: {
   profile: StudyProfile;
   userName?: string;
   onComplete: (next: StudyProfile) => void;
+  onSignOut?: () => void;
+  onDeleteAccount?: () => Promise<boolean>;
 }) {
   const [native, setNative] = useState<string | null>(null);
   const [target, setTarget] = useState<TargetLanguage | null>(null);
@@ -223,6 +228,7 @@ export default function OnboardingWizard({
   const [level, setLevel] = useState<Level | null>(null);
   const [agentSel, setAgentSel] = useState<string | null>(null);
   const [showCefr, setShowCefr] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
   const [done, setDone] = useState(false);
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -581,6 +587,29 @@ export default function OnboardingWizard({
         </main>
       )}
 
+      {!done && (onSignOut || onDeleteAccount) && (
+        <div className="onboarding-account-actions">
+          {onSignOut && (
+            <button
+              type="button"
+              className="onboarding-account-btn"
+              onClick={onSignOut}
+            >
+              Sair da conta
+            </button>
+          )}
+          {onDeleteAccount && (
+            <button
+              type="button"
+              className="onboarding-account-btn danger"
+              onClick={() => setShowDelete(true)}
+            >
+              Eliminar conta
+            </button>
+          )}
+        </div>
+      )}
+
       <footer className="onboarding-footer">
         {done ? (
           <>
@@ -605,6 +634,13 @@ export default function OnboardingWizard({
           </>
         )}
       </footer>
+
+      {showDelete && (
+        <DeleteAccountModal
+          onClose={() => setShowDelete(false)}
+          onDeleteAccount={onDeleteAccount}
+        />
+      )}
 
       {showCefr && (
         <div className="modal-backdrop" onClick={() => setShowCefr(false)}>
