@@ -3,6 +3,10 @@ export type CourseCategory = "Languages";
 export interface CourseModule {
   title: string;
   desc: string;
+  /** Grammar objectives taught in this module (rendered as chips). */
+  grammar?: string[];
+  /** AI roleplay / output task that closes the module. */
+  roleplay?: string;
 }
 
 export interface Course {
@@ -74,6 +78,74 @@ export const COURSES: Course[] = [
     mentor: "Mia · Live voice tutor",
   },
   {
+    id: "de-a2",
+    title: "Deutsch A2: Everyday Life",
+    subtitle: "Weekends, people, home, health, and plans — real A2 grammar, step by step.",
+    badge: "Course",
+    category: "Languages",
+    level: "A2 · Elementary",
+    lessons: 16,
+    minutes: 720,
+    tags: ["#A2", "#Grammar", "#Everyday"],
+    overview:
+      "The next step after the café: talk about your weekend and childhood, describe people and give gifts, hunt for an apartment and explain symptoms at the doctor's, and argue your plans with reasons and polite wishes. Each module pairs a communicative goal with its grammar — Perfekt, dative, two-way prepositions, subordinate clauses, and polite Konjunktiv II — and closes with an AI roleplay where you actually use it.",
+    outcomes: [
+      "Narrate past events in Perfekt (haben/sein + Partizip II)",
+      "Give, help, and thank with confident dative case",
+      "Describe where things are and explain symptoms at the doctor's",
+      "Give reasons with weil/dass and make polite requests with könnte/würde",
+    ],
+    modules: [
+      {
+        title: "A2.1 · Looking Back",
+        desc: "Talking about weekends, vacations, and childhood memories.",
+        grammar: [
+          "Perfekt: haben vs. sein + Partizip II",
+          "Präteritum: sein, haben & modals",
+        ],
+        roleplay:
+          "Recounting a memorable trip or disaster weekend to a friend; answering follow-up questions.",
+      },
+      {
+        title: "A2.2 · People, Gifts & Relations",
+        desc: "Describing personalities, giving gifts, expressing likes and dislikes.",
+        grammar: [
+          "Dativ: helfen, danken, gefallen",
+          "Pronouns: accusative & dative",
+          "Comparison: -er / -st, als vs. wie",
+        ],
+        roleplay:
+          "Buying a birthday gift with an AI shop assistant based on a friend's preferences.",
+      },
+      {
+        title: "A2.3 · Living, Work & Health",
+        desc: "Apartment hunting, doctor visits, explaining symptoms.",
+        grammar: [
+          "Wechselpräpositionen: in, an, auf …",
+          "Dative prepositions: mit, bei, nach, zu, seit, vor",
+          "Reflexive verbs: sich fühlen, sich duschen",
+        ],
+        roleplay:
+          "Calling a doctor's office to describe symptoms; inquiring about a rental listing.",
+      },
+      {
+        title: "A2.4 · Plans, Reasons & Opinions",
+        desc: "Expressing wishes, giving simple reasons, making comparisons.",
+        grammar: [
+          "Subordinate clauses: weil, dass, wenn",
+          "als vs. wenn vs. wann",
+          "Verb + preposition foundations",
+          "Konjunktiv II politeness: könnte, würde, hätte gern",
+        ],
+        roleplay:
+          "Negotiating weekend plans with a roommate when you disagree on what to do.",
+      },
+    ],
+    gradient: "art-de",
+    live: true,
+    mentor: "Mia · Live voice tutor",
+  },
+  {
     id: "en-a1-everyday",
     title: "English A1: Everyday Speaking",
     subtitle: "The same gentle, bilingual way in — for the English you need every day.",
@@ -98,8 +170,8 @@ export const COURSES: Course[] = [
       { title: "Out and about", desc: "Directions, transport, and asking for help kindly." },
     ],
     gradient: "art-en",
-    live: false,
-    mentor: "New tutor in training",
+    live: true,
+    mentor: "Sarah · Live voice tutor",
   },
   {
     id: "es-a1-everyday",
@@ -126,8 +198,8 @@ export const COURSES: Course[] = [
       { title: "De viaje", desc: "Directions, transport, and asking for help kindly." },
     ],
     gradient: "art-en",
-    live: false,
-    mentor: "New tutor in training",
+    live: true,
+    mentor: "Lucía · Live voice tutor",
   },
   {
     id: "fr-a1-everyday",
@@ -154,8 +226,8 @@ export const COURSES: Course[] = [
       { title: "En voyage", desc: "Directions, transport, and asking for help kindly." },
     ],
     gradient: "art-ai",
-    live: false,
-    mentor: "New tutor in training",
+    live: true,
+    mentor: "Camille · Live voice tutor",
   },
 ];
 
@@ -218,6 +290,44 @@ export const LESSON_CONTENT: Record<string, LessonContent[]> = {
         "Schönes Wetter heute, oder?",
         "Was machst du am Wochenende?",
         "Langsam, bitte — ich lerne noch Deutsch.",
+      ],
+    },
+  ],
+  "de-a2": [
+    {
+      skill: "Talk about your weekend",
+      durationSec: 36,
+      captions: [
+        "Letztes Wochenende bin ich ans Meer gefahren.",
+        "Das Wetter war schön, aber der Zug war zu spät.",
+        "Als Kind habe ich jeden Sommer im Garten gespielt.",
+      ],
+    },
+    {
+      skill: "Give gifts and describe people",
+      durationSec: 36,
+      captions: [
+        "Ich habe meiner Schwester ein Buch geschenkt.",
+        "Mein Bruder ist größer als ich, aber ich bin schneller.",
+        "Das Geschenk gefällt meiner Mutter sehr.",
+      ],
+    },
+    {
+      skill: "Home and health",
+      durationSec: 36,
+      captions: [
+        "Die Wohnung ist ruhig und liegt in der Nähe vom Park.",
+        "Ich fühle mich nicht gut — ich habe Halsschmerzen.",
+        "Seit einer Woche tut mir der Rücken weh.",
+      ],
+    },
+    {
+      skill: "Reasons and polite wishes",
+      durationSec: 36,
+      captions: [
+        "Ich bleibe zu Hause, weil ich lernen muss.",
+        "Ich denke, dass der Film heute Abend gut ist.",
+        "Ich hätte gern ein Ticket. Könnten wir morgen fahren?",
       ],
     },
   ],

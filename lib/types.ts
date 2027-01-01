@@ -32,11 +32,18 @@ export function isVocabularyMessage(data: unknown): data is VocabularyServerMess
 
 /* ----------------------------- Study profile ---------------------------- */
 
-export type TargetLanguage = "de" | "en";
-export type Level = "A1" | "A2" | "B1";
+export type TargetLanguage = "de" | "en" | "es" | "fr";
+export type Level = "A1" | "A2" | "B1" | "B2";
 export type Pace = "slow" | "relaxed" | "natural";
 export type CorrectionStyle = "gentle" | "balanced" | "direct";
-export type StudyGoal = "travel" | "work" | "family" | "exam" | "fun";
+export type StudyGoal =
+  | "travel"
+  | "work"
+  | "family"
+  | "exam"
+  | "fun"
+  | "culture"
+  | "challenge";
 
 /**
  * The learner's personalization profile. Sent to the bot as `requestData`
@@ -54,6 +61,16 @@ export interface StudyProfile {
   goal: StudyGoal;
   voice: string;
   learnerName: string;
+  /** True once the learner has explicitly chosen mother + target language. */
+  onboarded: boolean;
+  /** Free-text reason when goal is "other" (from onboarding). */
+  goalNote: string;
+  /** Main context of use: work | travel | family | daily | online | "". */
+  context: string;
+  /** Deadline/target moment in the learner's words ("" = none stated). */
+  deadline: string;
+  /** Chosen specialist tutor agent id ("" = default for the language). */
+  agentId: string;
 }
 
 export const DEFAULT_STUDY_PROFILE: StudyProfile = {
@@ -67,6 +84,11 @@ export const DEFAULT_STUDY_PROFILE: StudyProfile = {
   goal: "fun",
   voice: "Kore",
   learnerName: "",
+  onboarded: false,
+  goalNote: "",
+  context: "",
+  deadline: "",
+  agentId: "",
 };
 
 export const NATIVE_LANGUAGE_OPTIONS = [
@@ -100,11 +122,15 @@ export const DAILY_GOALS = [5, 10, 15, 20, 30] as const;
 export const TARGET_LANGUAGE_NAMES: Record<TargetLanguage, string> = {
   de: "German",
   en: "English",
+  es: "Spanish",
+  fr: "French",
 };
 
 export const TUTOR_NAMES: Record<TargetLanguage, string> = {
   de: "Mia",
   en: "Sarah",
+  es: "Lucía",
+  fr: "Camille",
 };
 
 /* --------------------------- Practice minutes --------------------------- */

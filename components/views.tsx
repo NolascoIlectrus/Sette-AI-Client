@@ -28,16 +28,25 @@ import {
   type VocabularyCard,
 } from "../lib/types";
 import {
+  AGENTS,
+  agentsForLanguage,
+  defaultAgent,
+  getTutorName,
+} from "../lib/agents";
+import {
   IconBook,
   IconBookmark,
+  IconCap,
   IconChart,
   IconCheck,
   IconClock,
   IconLayers,
   IconMic,
   IconPlay,
+  IconRoute,
   IconSparkle,
   IconUsers,
+  IconX,
 } from "./icons";
 
 type Go = (view: View) => void;
@@ -66,9 +75,14 @@ export function HomeView({
   courses: Course[];
 }) {
   const featured = getCourse(
-    profile.targetLanguage === "en" ? "en-a1-everyday" : "de-a1-cafe",
+    {
+      de: "de-a1-cafe",
+      en: "en-a1-everyday",
+      es: "es-a1-everyday",
+      fr: "fr-a1-everyday",
+    }[profile.targetLanguage],
   );
-  const tutorName = TUTOR_NAMES[profile.targetLanguage];
+  const tutorName = getTutorName(profile);
   const filtered =
     category === "All" ? courses : courses.filter((c) => c.category === category);
 
@@ -255,6 +269,23 @@ export function CourseView({
                 <div>
                   <strong>{m.title}</strong>
                   <p>{m.desc}</p>
+                  {m.grammar && m.grammar.length > 0 && (
+                    <div className="module-grammar">
+                      {m.grammar.map((g) => (
+                        <span key={g} className="grammar-chip">
+                          {g}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {m.roleplay && (
+                    <p className="module-roleplay">
+                      <IconMic size={14} />
+                      <span>
+                        <strong>AI roleplay:</strong> {m.roleplay}
+                      </span>
+                    </p>
+                  )}
                 </div>
                 <button
                   className="module-play"
@@ -345,7 +376,7 @@ export function VocabView({
   profile: StudyProfile;
   go: Go;
 }) {
-  const tutorName = TUTOR_NAMES[profile.targetLanguage];
+  const tutorName = getTutorName(profile);
   return (
     <div className="view-stack">
       <div className="section-head">
@@ -377,6 +408,93 @@ export function VocabView({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------------------------- Logged out ---------------------------- */
+
+export function LoggedOutPage({
+  name,
+  onSignIn,
+  onCreateAccount,
+}: {
+  name: string;
+  onSignIn: () => void;
+  onCreateAccount: () => void;
+}) {
+  return (
+    <div className="logged-out-page">
+      <header className="logged-out-topbar">
+        <span className="brand">
+          <span className="brand-mark">
+            <IconCap size={22} />
+          </span>
+          <span className="brand-name">Sette</span>
+        </span>
+        <button type="button" className="signin-btn" onClick={onSignIn}>
+          Sign in
+        </button>
+      </header>
+
+      <main className="logged-out-main">
+        <p className="eyebrow">Sette</p>
+        <h1>
+          {name ? <>You’ve been signed out, {name}.</> : "Welcome to Sette"}
+        </h1>
+        <p className="logged-out-sub">
+          Thanks for studying with us. Your roadmap, course, words, and
+          progress are safely saved — sign back in anytime and pick up right
+          where you left off. New here? Sette turns your goals into a
+          personal language course: chat with an AI coach, learn with video
+          lessons, and speak out loud with a live tutor.
+        </p>
+
+        <div className="logged-out-actions">
+          <button type="button" className="btn-primary" onClick={onSignIn}>
+            Sign in
+          </button>
+          <button type="button" className="btn-outline" onClick={onCreateAccount}>
+            Create account
+          </button>
+        </div>
+        <div className="logged-out-features">
+          <div className="feature-card">
+            <span className="feature-icon">
+              <IconRoute size={22} />
+            </span>
+            <h3>Roadmap Builder</h3>
+            <p>
+              Tell Coach what you want to learn — get a phased plan built
+              around your time and goals.
+            </p>
+          </div>
+          <div className="feature-card">
+            <span className="feature-icon">
+              <IconCap size={22} />
+            </span>
+            <h3>Your personal course</h3>
+            <p>
+              Your roadmap becomes a course with video lessons and progress
+              tracking.
+            </p>
+          </div>
+          <div className="feature-card">
+            <span className="feature-icon">
+              <IconMic size={22} />
+            </span>
+            <h3>Live voice tutor</h3>
+            <p>
+              Speak out loud with Mia or Sarah — they adapt to your level and
+              save every new word as a flashcard.
+            </p>
+          </div>
+        </div>
+
+        <p className="logged-out-foot">
+          Sette — learn German, English, Spanish, and French, your way.
+        </p>
+      </main>
     </div>
   );
 }
@@ -589,20 +707,28 @@ const GOAL_OPTIONS: Array<{ value: StudyGoal; label: string }> = [
   { value: "family", label: "Family & community" },
   { value: "exam", label: "Exam prep" },
   { value: "fun", label: "Just for fun" },
+  { value: "culture", label: "Culture" },
+  { value: "challenge", label: "Personal challenge" },
 ];
 
 export function StudyPlanView({
   profile,
   onChange,
   onReset,
+  onDeleteAccount,
   go,
 }: {
   profile: StudyProfile;
   onChange: (next: StudyProfile) => void;
   onReset: () => void;
+  onDeleteAccount?: () => Promise<boolean>;
   go: Go;
 }) {
-  const tutorName = TUTOR_NAMES[profile.targetLanguage];
+  const [showDelete, setShowDelete] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const tutorName = getTutorName(profile);
   const targetName = TARGET_LANGUAGE_NAMES[profile.targetLanguage];
   const set = (patch: Partial<StudyProfile>) => onChange({ ...profile, ...patch });
 
@@ -612,12 +738,24 @@ export function StudyPlanView({
 
   const pickTarget = (t: TargetLanguage) => {
     const next = { ...profile, targetLanguage: t };
-    if (
-      (t === "de" && next.nativeLanguage === "Deutsch") ||
-      (t === "en" && next.nativeLanguage === "English")
-    ) {
-      next.nativeLanguage = t === "de" ? "English" : "Português";
+    const ownName: Record<TargetLanguage, string> = {
+      de: "Deutsch",
+      en: "English",
+      es: "Español",
+      fr: "Français",
+    };
+    const fallback: Record<TargetLanguage, string> = {
+      de: "English",
+      en: "Português",
+      es: "English",
+      fr: "English",
+    };
+    if (next.nativeLanguage === ownName[t]) {
+      next.nativeLanguage = fallback[t];
     }
+    // Tutor agents are per-language: switching target resets to its default.
+    next.agentId = "";
+    next.voice = defaultAgent(t).voice;
     onChange(next);
   };
 
@@ -666,6 +804,8 @@ export function StudyPlanView({
                 options={[
                   { value: "de", label: "Deutsch", desc: "German with Mia, in her Berlin café" },
                   { value: "en", label: "English", desc: "English with Sarah, at the neighbourhood market" },
+                  { value: "es", label: "Español", desc: "Spanish with Lucía, at a tapas bar in Madrid" },
+                  { value: "fr", label: "Français", desc: "French with Camille, at a Paris café" },
                 ]}
               />
 
@@ -698,6 +838,7 @@ export function StudyPlanView({
                   { value: "A1", label: "A1 · Beginner", desc: "Short sentences, one new word at a time" },
                   { value: "A2", label: "A2 · Elementary", desc: "Fuller sentences, everyday topics" },
                   { value: "B1", label: "B1 · Intermediate", desc: "Real conversation, brief explanations when asked" },
+                  { value: "B2", label: "B2 · Upper-intermediate", desc: "Fluent everyday discussion and opinions" },
                 ]}
               />
               <span className="plan-label">How fast should my tutor speak?</span>
@@ -709,6 +850,31 @@ export function StudyPlanView({
                   { value: "relaxed", label: "Relaxed", desc: "Easy pace, new words repeated" },
                   { value: "natural", label: "Natural", desc: "Conversational speed, short sentences" },
                 ]}
+              />
+            </PlanSection>
+
+            <PlanSection
+              title="Your tutor"
+              hint="Specialist agents for your language — each with their own scenario and voice. Applies in the Live Studio."
+            >
+              <OptionGrid
+                value={
+                  profile.agentId ||
+                  agentsForLanguage(profile.targetLanguage)[0]?.id ||
+                  ""
+                }
+                onPick={(id) => {
+                  const agent = AGENTS.find((a) => a.id === id);
+                  set({
+                    agentId: id,
+                    ...(agent ? { voice: agent.voice } : {}),
+                  });
+                }}
+                options={agentsForLanguage(profile.targetLanguage).map((a) => ({
+                  value: a.id,
+                  label: `${a.name} · ${a.title}`,
+                  desc: a.desc,
+                }))}
               />
             </PlanSection>
 
@@ -764,6 +930,44 @@ export function StudyPlanView({
                   );
                 })}
               </div>
+
+              <span className="plan-label">
+                I&apos;ll mostly use it…
+              </span>
+              <div className="chip-row">
+                {[
+                  { v: "work", l: "At work" },
+                  { v: "travel", l: "Travelling" },
+                  { v: "family", l: "Family & friends" },
+                  { v: "daily", l: "Daily life" },
+                  { v: "online", l: "Online" },
+                ].map((o) => (
+                  <button
+                    key={o.v}
+                    type="button"
+                    className={`chip-toggle ${profile.context === o.v ? "selected" : ""}`}
+                    onClick={() =>
+                      set({ context: profile.context === o.v ? "" : o.v })
+                    }
+                    aria-pressed={profile.context === o.v}
+                  >
+                    {o.l}
+                  </button>
+                ))}
+              </div>
+
+              <label className="plan-label" htmlFor="plan-deadline">
+                Deadline or target <span className="plan-optional">(optional)</span>
+              </label>
+              <input
+                id="plan-deadline"
+                className="plan-input"
+                type="text"
+                maxLength={120}
+                placeholder="e.g. trip to Berlin in March"
+                value={profile.deadline}
+                onChange={(e) => set({ deadline: e.target.value })}
+              />
 
               <span className="plan-label">Tutor voice</span>
               <OptionGrid
@@ -840,6 +1044,103 @@ export function StudyPlanView({
           </p>
         </aside>
       </div>
+
+      <section className="panel-card danger-zone">
+        <h3>Delete account</h3>
+        <p className="body-text">
+          Permanently deletes your account and everything saved with it:
+          profile, roadmap, generated courses, vocabulary, and progress.
+          This cannot be undone.
+        </p>
+        <button
+          type="button"
+          className="btn-danger"
+          onClick={() => {
+            setDeleteError(null);
+            setConfirmText("");
+            setShowDelete(true);
+          }}
+        >
+          Delete my account
+        </button>
+      </section>
+
+      {showDelete && (
+        <div
+          className="modal-backdrop"
+          onClick={() => {
+            if (!deleting) setShowDelete(false);
+          }}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Delete account"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="modal-close"
+              disabled={deleting}
+              onClick={() => setShowDelete(false)}
+              aria-label="Close"
+            >
+              <IconX size={18} />
+            </button>
+            <h2>Delete your account?</h2>
+            <p>
+              This permanently deletes your account and all your data. There
+              is no way to recover it.
+            </p>
+            <label className="plan-label" htmlFor="delete-confirm">
+              Type DELETE to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              className="plan-input delete-input"
+              type="text"
+              placeholder="DELETE"
+              value={confirmText}
+              disabled={deleting}
+              onChange={(e) => setConfirmText(e.target.value)}
+            />
+            {deleteError && (
+              <p className="error-box auth-error" role="alert">
+                {deleteError}
+              </p>
+            )}
+            <div className="delete-actions">
+              <button
+                type="button"
+                className="btn-outline"
+                disabled={deleting}
+                onClick={() => setShowDelete(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={deleting || confirmText.trim() !== "DELETE"}
+                onClick={async () => {
+                  setDeleting(true);
+                  setDeleteError(null);
+                  const ok = (await onDeleteAccount?.()) ?? false;
+                  if (!ok) {
+                    setDeleting(false);
+                    setDeleteError(
+                      "Could not delete your account — please try again.",
+                    );
+                  }
+                }}
+              >
+                {deleting ? "Deleting…" : "Delete permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

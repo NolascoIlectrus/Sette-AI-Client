@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { RTVIEvent } from "@pipecat-ai/client-js";
 import {
   usePipecatClient,
@@ -9,8 +15,8 @@ import {
   useRTVIClientEvent,
 } from "@pipecat-ai/client-react";
 import AudioVisualizer from "./AudioVisualizer";
+import { getTutorName } from "../lib/agents";
 import {
-  TUTOR_NAMES,
   TARGET_LANGUAGE_NAMES,
   addPracticeTodaySec,
   type StudyProfile,
@@ -22,19 +28,55 @@ const OFFER_URL =
 
 const CONNECTING_STATES = ["authenticating", "connecting", "connected", "loading"];
 
-const TRY_SAYING_DE = [
-  "Ich möchte einen Kaffee, bitte.",
-  "Ich verstehe nicht.",
-  "Wie sagt man „die Rechnung“ auf Deutsch?",
-  "Noch einmal, bitte — langsamer.",
-];
+const TRY_SAYING: Record<string, string[]> = {
+  de: [
+    "Ich möchte einen Kaffee, bitte.",
+    "Ich verstehe nicht.",
+    "Wie sagt man „die Rechnung“ auf Deutsch?",
+    "Noch einmal, bitte — langsamer.",
+  ],
+  en: [
+    "I'd like a coffee, please.",
+    "I don't understand.",
+    "How do you say “the bill” in English?",
+    "Once more, please — slowly.",
+  ],
+  es: [
+    "Quisiera un café, por favor.",
+    "No entiendo.",
+    "¿Cómo se dice «la cuenta» en español?",
+    "Otra vez, por favor — más despacio.",
+  ],
+  fr: [
+    "Je voudrais un café, s'il vous plaît.",
+    "Je ne comprends pas.",
+    "Comment dit-on « l'addition » en français ?",
+    "Encore une fois, s'il vous plaît — plus lentement.",
+  ],
+};
 
-const TRY_SAYING_EN = [
-  "I'd like a coffee, please.",
-  "I don't understand.",
-  "How do you say “the bill” in English?",
-  "Once more, please — slowly.",
-];
+const HEADINGS: Record<string, ReactNode> = {
+  de: (
+    <>
+      Deutsch sprechen, <em>ohne Angst</em>.
+    </>
+  ),
+  en: (
+    <>
+      Speaking English, <em>step by step</em>.
+    </>
+  ),
+  es: (
+    <>
+      Hablando español, <em>paso a paso</em>.
+    </>
+  ),
+  fr: (
+    <>
+      Parler français, <em>pas à pas</em>.
+    </>
+  ),
+};
 
 function formatClock(totalSec: number): string {
   return `${String(Math.floor(totalSec / 60)).padStart(2, "0")}:${String(totalSec % 60).padStart(2, "0")}`;
@@ -57,10 +99,10 @@ export default function TutorUI({
 }) {
   const client = usePipecatClient();
   const transportState = usePipecatClientTransportState();
-  const { messages, sendText } = usePipecatConversation();
+  const { messages } = usePipecatConversation();
 
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+
   const [elapsedSec, setElapsedSec] = useState(0);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const elapsedRef = useRef(0);
@@ -118,10 +160,9 @@ export default function TutorUI({
     };
   }, [isConnected, flushPractice]);
 
-  const tutorName = TUTOR_NAMES[profile.targetLanguage];
+  const tutorName = getTutorName(profile);
   const targetName = TARGET_LANGUAGE_NAMES[profile.targetLanguage];
-  const trySaying =
-    profile.targetLanguage === "en" ? TRY_SAYING_EN : TRY_SAYING_DE;
+  const trySaying = TRY_SAYING[profile.targetLanguage] ?? TRY_SAYING.de;
   const goalReached = elapsedSec >= profile.dailyGoalMinutes * 60;
 
   if (!client) {
@@ -149,25 +190,6 @@ export default function TutorUI({
     }
   };
 
-  // Text chat: goes through Pipecat's send-text -> LLMMessagesAppendFrame,
-  // so the tutor answers by voice and the transcript shows a chat turn.
-  const sendChat = async (raw: string) => {
-    const text = raw.trim();
-    if (!text || !isConnected) return;
-    setDraft("");
-    setError(null);
-    try {
-      await sendText(text, { run_immediately: true, audio_response: true });
-    } catch (e) {
-      setDraft(text);
-      setError(
-        e instanceof Error
-          ? `Could not send that message: ${e.message}`
-          : "Could not send that message — is the session still connected?",
-      );
-    }
-  };
-
   const handleDisconnect = async () => {
     try {
       await client.disconnect();
@@ -184,17 +206,7 @@ export default function TutorUI({
             Live Studio · {tutorName} · {targetName} {profile.level}
             {profile.learnerName ? ` · for ${profile.learnerName}` : ""}
           </p>
-          <h1>
-            {profile.targetLanguage === "de" ? (
-              <>
-                Deutsch sprechen, <em>ohne Angst</em>.
-              </>
-            ) : (
-              <>
-                Speaking English, <em>step by step</em>.
-              </>
-            )}
-          </h1>
+          <h1>{HEADINGS[profile.targetLanguage] ?? HEADINGS.de}</h1>
           <p className="sub">
             {tutorName}, your voice tutor, speaks{" "}
             {profile.pace === "slow"
@@ -233,36 +245,6 @@ export default function TutorUI({
 
         <AudioVisualizer />
 
-        <form
-          className="chat-composer"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sendChat(draft);
-          }}
-        >
-          <input
-            className="chat-input"
-            type="text"
-            value={draft}
-            maxLength={500}
-            disabled={!isConnected}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={
-              isConnected
-                ? `Type to ${tutorName} (e.g. “Wie sagt man …?”) — replies come by voice`
-                : "Press Start Talking, then type here instead of speaking"
-            }
-            aria-label={`Type a message to ${tutorName}`}
-          />
-          <button
-            type="submit"
-            className="chat-send"
-            disabled={!isConnected || !draft.trim()}
-          >
-            Send
-          </button>
-        </form>
-
         {error && (
           <p className="error-box" role="alert">
             {error}
@@ -273,25 +255,9 @@ export default function TutorUI({
           <p className="section-label">Try saying</p>
           <div className="chips">
             {trySaying.map((line) => (
-              <button
-                key={line}
-                type="button"
-                className="chip"
-                title={
-                  isConnected
-                    ? "Send this message"
-                    : "Tap to draft, then press Start Talking and Send"
-                }
-                onClick={() => {
-                  if (isConnected) {
-                    void sendChat(line);
-                  } else {
-                    setDraft(line);
-                  }
-                }}
-              >
+              <span key={line} className="chip">
                 {line}
-              </button>
+              </span>
             ))}
           </div>
           <p className="hint">

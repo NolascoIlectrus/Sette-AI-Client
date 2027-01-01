@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RTVIEvent } from "@pipecat-ai/client-js";
-import { useRTVIClientEvent } from "@pipecat-ai/client-react";
+import {
+  usePipecatClient,
+  useRTVIClientEvent,
+} from "@pipecat-ai/client-react";
 import {
   COURSES,
   type CourseCategory,
@@ -12,6 +15,7 @@ import {
 } from "../lib/courses";
 import {
   DEFAULT_STUDY_PROFILE,
+  TUTOR_NAMES,
   isVocabularyMessage,
   readPracticeTodaySec,
   type StudyProfile,
@@ -19,11 +23,14 @@ import {
 } from "../lib/types";
 import TutorUI from "./TutorUI";
 import LessonPlayer from "./LessonPlayer";
+import OnboardingWizard from "./OnboardingWizard";
+import { getTutorName } from "../lib/agents";
 import RoadmapChat, { type RoadmapPlan } from "./RoadmapChat";
 import {
   CourseView,
   HelpView,
   HomeView,
+  LoggedOutPage,
   ProgressView,
   SoonView,
   StudyPlanView,
@@ -58,6 +65,8 @@ const API_BASE = (
 ).replace(/\/api\/offer$/, "");
 
 function apiFetch(path: string, init?: RequestInit) {
+  // Our own JWT session lives in an httpOnly cookie set by the backend;
+  // credentials:"include" sends it on every API call.
   return fetch(`${API_BASE}${path}`, {
     credentials: "include",
     headers: { "Content-Type": "application/json" },
@@ -82,6 +91,8 @@ export default function AcademyApp() {
   const [profile, setProfile] = useState<StudyProfile>(DEFAULT_STUDY_PROFILE);
   const [myCourses, setMyCourses] = useState<GeneratedCourse[]>([]);
   const [practiceTodaySec, setPracticeTodaySec] = useState(0);
+  const [studioResetKey, setStudioResetKey] = useState(0);
+  const [loggedOutName, setLoggedOutName] = useState("");
   const [cards, setCards] = useState<VocabularyCard[]>([]);
   const [signinOpen, setSigninOpen] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -93,11 +104,13 @@ export default function AcademyApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const authHydratedRef = useRef(false);
+  const authGenRef = useRef(0);
   const cardsRef = useRef<VocabularyCard[]>([]);
 
   // Pull the signed-in user's saved data down from the server (local data
   // still works as the guest fallback and gets merged for vocabulary).
   const syncFromServer = useCallback(async () => {
+    const gen = authGenRef.current;
     try {
       const [profileRes, roadmapRes, coursesRes, vocabRes, progressRes] =
         await Promise.all([
@@ -107,6 +120,9 @@ export default function AcademyApp() {
           apiFetch("/api/me/vocabulary"),
           apiFetch("/api/me/progress"),
         ]);
+      // A sign-out/reset happened while fetching: discard stale results
+      // so the previous user's data can't rewrite local state afterwards.
+      if (gen !== authGenRef.current) return;
       if (profileRes.ok) {
         const data = (await profileRes.json()).profile;
         if (data) {
@@ -171,19 +187,34 @@ export default function AcademyApp() {
     authHydratedRef.current = true;
   }, []);
 
+  // Own JWT session (httpOnly cookie issued by our FastAPI backend).
+  const client = usePipecatClient();
+  const [authChecked, setAuthChecked] = useState(false);
+  // Hard gate: no session => logged-out page only (no guest app access).
+  const showLoggedOut = authChecked && !user;
+  // Signed in but languages not yet chosen => mandatory onboarding.
+  const showOnboarding = !!user && !profile.onboarded;
+  const lastSyncedSubRef = useRef<string | null>(null);
+
   const checkSession = useCallback(async () => {
     try {
       const res = await apiFetch("/api/auth/me");
-      if (!res.ok) return;
-      const data = await res.json();
-      if (data.user) {
-        setUser(data.user as AuthUser);
-        await syncFromServer();
-      }
+      const data = await res.json().catch(() => ({}));
+      if (data.user) setUser(data.user as AuthUser);
     } catch {
-      /* guest mode */
+      /* guest mode / server unreachable — gate below handles it */
     }
-  }, [syncFromServer]);
+    setAuthChecked(true);
+  }, []);
+
+  // Signed in: sync the user's server data down (once per account).
+  useEffect(() => {
+    if (!user) return;
+    if (lastSyncedSubRef.current !== user.email) {
+      lastSyncedSubRef.current = user.email;
+      void syncFromServer();
+    }
+  }, [user, syncFromServer]);
 
   const authSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,13 +234,17 @@ export default function AcademyApp() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAuthError(data.detail || "Sign in failed — please try again.");
+        setAuthError(
+          data.detail ||
+            (authMode === "login"
+              ? "Invalid email or password."
+              : "Sign up failed — please try again."),
+        );
         return;
       }
       setUser(data.user as AuthUser);
       setSigninOpen(false);
       setAuthPassword("");
-      await syncFromServer();
     } catch {
       setAuthError("Could not reach the server — is it running on :7860?");
     } finally {
@@ -217,15 +252,102 @@ export default function AcademyApp() {
     }
   };
 
+  // Full platform reset for sign-out: drop the previous user's synced
+  // state everywhere (React state + localStorage), remount the studio
+  // with a fresh transcript, and leave the studio view.
+  const resetPlatformState = useCallback(() => {
+    setCards([]);
+    cardsRef.current = [];
+    setServerRoadmap(null);
+    setProfile(DEFAULT_STUDY_PROFILE);
+    setMyCourses([]);
+    setEnrolled([]);
+    setCompleted([]);
+    setPracticeTodaySec(0);
+    authGenRef.current += 1;
+    authHydratedRef.current = false;
+    lastSyncedSubRef.current = null;
+    setStudioResetKey((k) => k + 1);
+    try {
+      const d = new Date();
+      const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      for (const key of [
+        PROFILE_KEY,
+        "kiez-academy-study-profile",
+        MY_COURSES_KEY,
+        "kiez-my-courses",
+        ENROLLED_KEY,
+        "kiez-academy-enrolled",
+        COMPLETED_KEY,
+        "kiez-academy-completed-lessons",
+        "sette-roadmap-chat",
+        "kiez-roadmap-chat",
+        `sette-practice-${day}`,
+        `kiez-practice-${day}`,
+      ]) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const signOut = async () => {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
     } catch {
       /* ignore */
     }
+    try {
+      await client?.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    setLoggedOutName(user?.name || "");
     setUser(null);
-    authHydratedRef.current = false;
+    resetPlatformState();
+    setView({ k: "home" });
+    // Note: showing the logged-out page is left to the session-null
+    // effect below — setting it here too could override a user who
+    // already clicked "Continue exploring" while disconnect was pending.
   };
+
+  const deleteAccount = async (): Promise<boolean> => {
+    try {
+      const res = await apiFetch("/api/auth/account", {
+        method: "DELETE",
+        body: JSON.stringify({ confirm: "DELETE" }),
+      });
+      if (!res.ok) return false;
+    } catch {
+      return false;
+    }
+    await signOut();
+    return true;
+  };
+
+  // Session ended any other way (expiry/revocation): same reset + exit.
+  const hadSessionRef = useRef(false);
+  useEffect(() => {
+    const currentName = user?.name;
+    if (user) {
+      hadSessionRef.current = true;
+      return;
+    }
+    if (hadSessionRef.current) {
+      hadSessionRef.current = false;
+      try {
+        void client?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      if (currentName) setLoggedOutName(currentName);
+      setUser(null);
+      resetPlatformState();
+      setView({ k: "home" });
+      /* Logged-out page appears from the derived showLoggedOut gate. */
+    }
+  }, [user, client, resetPlatformState]);
 
   const handlePracticeDelta = useCallback(
     (deltaSec: number) => {
@@ -284,10 +406,11 @@ export default function AcademyApp() {
         hasRoadmap = false;
       }
       if (!hasRoadmap) setView({ k: "roadmap" });
-      void checkSession();
     } catch {
       /* private mode — progress just won't persist */
     }
+    // Always verify the session, even if local restore above failed.
+    void checkSession();
   }, []);
 
   const updateProfile = useCallback(
@@ -333,7 +456,9 @@ export default function AcademyApp() {
       const id = `mine-${slug}-${Date.now().toString(36)}`;
       const text = `${roadmap.title} ${roadmap.summary}`.toLowerCase();
       const gradient: GeneratedCourse["gradient"] =
-        roadmap.course_id === "fr-a1-everyday"
+        roadmap.course_id === "de-a2"
+          ? "art-de"
+          : roadmap.course_id === "fr-a1-everyday"
           ? "art-ai"
           : roadmap.course_id === "es-a1-everyday"
             ? "art-en"
@@ -540,7 +665,131 @@ export default function AcademyApp() {
     </button>
   );
 
+  const authModal = signinOpen ? (
+    <div className="modal-backdrop" onClick={() => setSigninOpen(false)}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Sign in"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          className="modal-close"
+          onClick={() => setSigninOpen(false)}
+          aria-label="Close"
+        >
+          <IconX size={18} />
+        </button>
+        <h2>
+          {authMode === "login" ? "Welcome back" : "Create your account"}
+        </h2>
+        <p>
+          {authMode === "login"
+            ? "Sign in to sync your profile, roadmap, courses, and words across devices."
+            : "Join Sette — your roadmap, course, and tutor settings, saved to your account."}
+        </p>
+        <div className="auth-tabs" role="tablist" aria-label="Sign in or create account">
+          <button
+            type="button"
+            className={authMode === "login" ? "active" : ""}
+            onClick={() => {
+              setAuthMode("login");
+              setAuthError(null);
+            }}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            className={authMode === "register" ? "active" : ""}
+            onClick={() => {
+              setAuthMode("register");
+              setAuthError(null);
+            }}
+          >
+            Create account
+          </button>
+        </div>
+        <form className="auth-form" onSubmit={(e) => void authSubmit(e)}>
+          {authMode === "register" && (
+            <input
+              type="text"
+              placeholder="Your name"
+              value={authName}
+              onChange={(e) => setAuthName(e.target.value)}
+              aria-label="Name"
+            />
+          )}
+          <input
+            type="email"
+            required
+            placeholder="you@example.com"
+            value={authEmail}
+            onChange={(e) => setAuthEmail(e.target.value)}
+            aria-label="Email address"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            placeholder="Password (8+ characters)"
+            value={authPassword}
+            onChange={(e) => setAuthPassword(e.target.value)}
+            aria-label="Password"
+          />
+          {authError && (
+            <p className="error-box auth-error" role="alert">
+              {authError}
+            </p>
+          )}
+          <button type="submit" className="btn-primary auth-submit" disabled={authBusy}>
+            {authBusy
+              ? "Working…"
+              : authMode === "login"
+                ? "Sign in"
+                : "Create account"}
+          </button>
+        </form>
+        <p className="rail-note">
+          One account for everything — your roadmap, course, tutor settings,
+          and words follow you across devices.
+        </p>
+      </div>
+    </div>
+  ) : null;
+
+  if (!authChecked) {
+    return <div className="academy-loading">Loading Sette…</div>;
+  }
+
   return (
+    <>
+      {showLoggedOut ? (
+        <>
+          <LoggedOutPage
+            name={loggedOutName}
+            onSignIn={() => {
+              setAuthMode("login");
+              setSigninOpen(true);
+            }}
+            onCreateAccount={() => {
+              setAuthMode("register");
+              setSigninOpen(true);
+            }}
+          />
+          {authModal}
+        </>
+      ) : showOnboarding ? (
+        <OnboardingWizard
+          profile={profile}
+          userName={user?.name}
+          onComplete={(next) => {
+            updateProfile(next);
+            setView({ k: "roadmap" });
+          }}
+        />
+      ) : (
     <div className="academy">
       {!isLesson && (
       <aside className="academy-sidebar">
@@ -712,6 +961,7 @@ export default function AcademyApp() {
           style={{ display: isStudio ? "block" : "none" }}
         >
           <TutorUI
+            key={studioResetKey}
             cards={cards}
             profile={profile}
             onPracticeDelta={handlePracticeDelta}
@@ -758,6 +1008,7 @@ export default function AcademyApp() {
               profile={profile}
               onChange={updateProfile}
               onReset={resetProfile}
+              onDeleteAccount={deleteAccount}
               go={go}
             />
           )}
@@ -785,107 +1036,18 @@ export default function AcademyApp() {
           {view.k === "soon" && <SoonView label={view.label} go={go} />}
           {isStudio && (
             <p className="studio-footnote">
-              Tip: you can browse courses while Mia is listening — your session
-              stays live in the background.
+              Tip: you can browse courses while{" "}
+              {getTutorName(profile)} is listening — your session stays live
+              in the background.
             </p>
           )}
         </div>
         )}
       </div>
 
-      {signinOpen && (
-        <div className="modal-backdrop" onClick={() => setSigninOpen(false)}>
-          <div
-            className="modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Sign in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="modal-close"
-              onClick={() => setSigninOpen(false)}
-              aria-label="Close"
-            >
-              <IconX size={18} />
-            </button>
-            <h2>
-              {authMode === "login" ? "Welcome back" : "Create your account"}
-            </h2>
-            <p>
-              {authMode === "login"
-                ? "Sign in to sync your profile, roadmap, courses, and words across devices."
-                : "Join Sette — your roadmap, course, and tutor settings, saved to your account."}
-            </p>
-            <div className="auth-tabs" role="tablist" aria-label="Sign in or create account">
-              <button
-                type="button"
-                className={authMode === "login" ? "active" : ""}
-                onClick={() => {
-                  setAuthMode("login");
-                  setAuthError(null);
-                }}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                className={authMode === "register" ? "active" : ""}
-                onClick={() => {
-                  setAuthMode("register");
-                  setAuthError(null);
-                }}
-              >
-                Create account
-              </button>
-            </div>
-            <form className="auth-form" onSubmit={(e) => void authSubmit(e)}>
-              {authMode === "register" && (
-                <input
-                  type="text"
-                  placeholder="Your name"
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  aria-label="Name"
-                />
-              )}
-              <input
-                type="email"
-                required
-                placeholder="you@example.com"
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                aria-label="Email address"
-              />
-              <input
-                type="password"
-                required
-                minLength={8}
-                placeholder="Password (8+ characters)"
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                aria-label="Password"
-              />
-              {authError && (
-                <p className="error-box auth-error" role="alert">
-                  {authError}
-                </p>
-              )}
-              <button type="submit" className="btn-primary auth-submit" disabled={authBusy}>
-                {authBusy
-                  ? "Working…"
-                  : authMode === "login"
-                    ? "Sign in"
-                    : "Create account"}
-              </button>
-            </form>
-            <p className="rail-note">
-              No account? Everything still works locally — sign in anytime to
-              sync across devices.
-            </p>
-          </div>
-        </div>
-      )}
+      {authModal}
     </div>
+      )}
+    </>
   );
 }
